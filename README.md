@@ -1,3 +1,24 @@
+> **Fork note (azjhf-dev) — audited pin, 2026-12-10**
+>
+> This fork exists to pin a reviewed snapshot of upstream [jackwener/OpenCLI](https://github.com/jackwener/OpenCLI) at `249b403e4ba5f3fd899fa94f8571237e4b9afcbf` (Dec 10, 2026, v1.0.28). `main` tracks upstream; the `pin-249b403` branch is the reviewed copy. No binaries re-hosted; install from source at this SHA.
+>
+> **Static audit findings (supply-chain / RCE review, no code executed):**
+> - **npm package**: 9 runtime deps, all mainstream (@mozilla/readability, acorn, cli-table3, commander, js-yaml, turndown, turndown-plugin-gfm, undici, ws). Lockfile: all 331 resolved entries from registry.npmjs.org, no git/URL deps. Lifecycle scripts: `postinstall` installs shell completions only (no rc edits, no network), `preuninstall` POSTs `127.0.0.1:19825/shutdown` with the X-OpenCLI header, `prepare` is build-only.
+> - **Adapter fetch**: `scripts/fetch-adapters.js` performs **no network access** — adapters are packaged and SHA-256 hash-compared against a package baseline; only exact-match sparse overrides are accepted. Adapters lazy-load via dynamic import of packaged module paths.
+> - **Daemon**: binds 127.0.0.1:19825 (+[::1] for legacy localhost clients; explicitly refuses `::`). Cross-origin requests blocked (origin must be `chrome-extension://`); every endpoint except `GET /ping` requires the `X-OpenCLI` header. WebSocket `/ext` verifies chrome-extension origin + heartbeat. `/command` dispatches structured actions to the extension — it is a broker, not a shell executor. Residual: the header defeats browser drive-bys, not local malware — any local process can talk to the daemon (same class as Chrome DevTools port).
+> - **Chrome extension (v1.0.28, MV3)**: permissions `debugger, tabs, cookies, activeTab, alarms, storage, tabGroups, downloads` + `<all_urls>` — full browser control **by design** (it drives tabs over CDP). CSP `script-src 'self'`; no `update_url` (store-managed or manual sideload, no remote code fetch); background worker actions: exec/navigate/tabs/cookies/screenshot/cdp/interact etc.
+> - **Network egress**: background update check only — registry.npmjs.org + api.github.com releases, 24h cadence, non-blocking. **No telemetry, analytics or tracking endpoints anywhere** (the "telemetry" strings in the source are a filter that strips pages' tracking noise out of network-capture output).
+> - **Plugin system**: `opencli plugin install github:user/repo` clones and runs third-party code — user-initiated; treat like `npm install` of an untrusted package.
+>
+> **Safe-run notes:**
+> 1. The extension's debugger+cookies+all_urls power is the product's purpose. Run it in a **dedicated Chrome profile** that holds no personal sessions/cookies.
+> 2. Site auth flows store site cookies locally; keep the profile disposable.
+> 3. Only install plugins you would `npm install` blind.
+> 4. Disable or accept the daily npmjs/GitHub update check; it is the only egress.
+> 5. Uninstall hits the local daemon's `/shutdown` — expected, not malicious.
+
+---
+
 # OpenCLI
 
 > **Convert any website into a CLI & run Browser Use on your logged-in Chrome.**
